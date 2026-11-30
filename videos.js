@@ -11,10 +11,10 @@ const fname=v=>(v.name.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'too
 async function render(){const box=q('#vlist');urls.forEach(u=>URL.revokeObjectURL(u));urls=[];const L=await V.list();box.innerHTML='';
  if(!L.length){box.innerHTML='<p class="hint">No videos yet. Press Render Video to make one. Every finished video is saved here.</p>';return}
  L.forEach(v=>{const u=URL.createObjectURL(v.blob);urls.push(u);const d=document.createElement('div');d.className='acard';
-  d.innerHTML='<video controls playsinline preload="metadata" style="width:100%;max-height:260px;border-radius:10px;background:#000"></video><b></b><br><small></small><div class="row" style="margin-top:6px"><button class="bb" data-a="dl">⬇ Download</button><button class="chip rd" data-a="rm">🗑 Delete</button></div>';
+  d.innerHTML='<video controls playsinline preload="metadata" style="width:100%;max-height:260px;border-radius:10px;background:#000"></video><b></b><br><small></small><div class="row" style="margin-top:6px"><button class="bb" data-a="dl">⬇ Download</button><button class="chip" data-a="sh">📤 Share</button><button class="chip rd" data-a="rm">🗑 Delete</button></div>';
   d.querySelector('video').src=u;d.querySelector('b').textContent=v.name;
   d.querySelector('small').textContent=new Date(v.created).toLocaleString()+' · '+(v.size/1048576).toFixed(1)+' MB · '+v.ext.toUpperCase()+(v.dur?' · '+Math.round(v.dur)+' s':'');
-  d.querySelector('[data-a=dl]').onclick=()=>saveFile(fname(v),v.blob);d.querySelector('[data-a=rm]').onclick=async()=>{await V.del(v.id);render()};box.append(d)})}
+  d.querySelector('[data-a=dl]').onclick=()=>saveFile(fname(v),v.blob);d.querySelector('[data-a=sh]').onclick=async()=>{const f=new File([v.blob],fname(v),{type:v.blob.type||'video/mp4'});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:v.name});return}}catch(e){if(e&&e.name==='AbortError')return}alert('Sharing is not available here. Use Download.')};d.querySelector('[data-a=rm]').onclick=async()=>{await V.del(v.id);render()};box.append(d)})}
 V.open=async()=>{q('#m-vid').hidden=false;await render()};
 document.addEventListener('DOMContentLoaded',()=>{q('#rvids').onclick=()=>{q('#res').hidden=true;V.open()};
  q('#m-vid').addEventListener('click',e=>{if(e.target.closest('[data-close]')){urls.forEach(u=>URL.revokeObjectURL(u));urls=[]}})});
