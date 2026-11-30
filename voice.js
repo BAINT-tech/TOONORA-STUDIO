@@ -12,8 +12,8 @@ const isV=c=>'aeiouy'.includes(c),PLO='bdgpktcq',FRI='fszhxvj';
 const rng=seed=>{let s=seed>>>0;return()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296)};
 const hash=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
 V.mode=id=>(typeof P!=='undefined'&&P&&P.vtype&&P.vtype[id])||'cartoon';
-V.profile=id=>{const b=PROF[id]||DEFP,p=PRESET[((typeof P!=='undefined'&&P&&P.voices&&P.voices[id])|0)]||PRESET[0];return{f0:b.f0*p.f,fm:b.fm,sp:b.sp*p.s,jit:b.jit,vib:b.vib}};
-const sig=l=>(((typeof P!=='undefined'&&P.voices&&P.voices[l.id])|0))+'|'+(l.exp|0)+'|'+hash(l.text||'');
+V.profile=id=>{const b=PROF[id]||DEFP,p=PRESET[((typeof P!=='undefined'&&P&&P.voices&&P.voices[id])|0)]||PRESET[0],vs=(typeof P!=='undefined'&&P&&P.vset&&P.vset[id])||{};return{f0:b.f0*p.f*(vs.p||1),fm:b.fm,sp:b.sp*p.s*(vs.s||1),jit:b.jit,vib:b.vib}};
+const sig=l=>(((typeof P!=='undefined'&&P.voices&&P.voices[l.id])|0))+'|'+(l.exp|0)+'|'+hash(l.text||'')+'|'+JSON.stringify((typeof P!=='undefined'&&P.vset&&P.vset[l.id])||{});
 function score(text,prof,ex){const R=rng(hash(text)),segs=[];let t=.04;const sp=prof.sp*ex.s;
  const add=(d,o)=>{segs.push(Object.assign({t0:t,t1:t+d},o));t+=d};
  function word(w,pm,am){let prevV=false,cons=0,stressed=true;
@@ -63,4 +63,35 @@ document.addEventListener('DOMContentLoaded',()=>{const q=s=>document.querySelec
   if(V.mode(id)==='speech'){tts({id,text});return}
   const l={id,text,exp:c?curExp:0};V.make(l);const ac=getCtx();ac.resume().then(()=>{const s=ac.createBufferSource();s.buffer=BUF.get(l);s.connect(ac.destination);s.start()})};
  V.sync()});
+
+/* ---------- Voice Studio: hear and tune every voice ---------- */
+window.VS={};const SAMPLES={max:'I have a perfect plan for this delivery.',oliver:'Plans? Where is the fun in that?',mia:'Let us find a better way.'};
+const hasSpeech=()=>!!(window.speechSynthesis&&window.SpeechSynthesisUtterance),devVoices=()=>hasSpeech()?speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)):[];
+const esc2=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function playBuf(b){const ac=getCtx();return ac.resume().then(()=>new Promise(res=>{const s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.onended=res;s.start();setTimeout(res,b.duration*1000+400)}))}
+function hear(id){const text=SAMPLES[id]||'Hello, this is my voice.';
+ if(V.mode(id)==='speech'){if(!hasSpeech()){vsMsg('This phone or app has no speech voices. Open the studio in Chrome, or use the built-in cartoon voice.');return Promise.resolve()}
+  return new Promise(res=>{try{const u=ttsU({id,text});u.onend=u.onerror=res;speechSynthesis.cancel();speechSynthesis.speak(u);setTimeout(res,12000)}catch(e){res()}})}
+ const l={id,text,exp:0};V.make(l);return playBuf(BUF.get(l))}
+function vsMsg(t){const e=document.querySelector('#vsmsg');if(e)e.textContent=t}
+function vsRender(){const b=document.querySelector('#vsbody');if(!b)return;const dv=devVoices();
+ b.innerHTML='<p class="hint">Hear each character and tune the voice. <b>Cartoon voice</b> is built into the app and is recorded into your video. <b>Device speech</b> is clearer, but only plays while you preview; it cannot be recorded into a video.</p><div class="acard"><b id="vsmsg">'+(hasSpeech()?'Device speech voices found on this phone: '+dv.length:'No device speech voices found here. The cartoon voice still works.')+'</b></div><div class="row"><button class="bb" data-a="all">▶ Hear all three</button><button class="chip" data-a="stop">■ Stop</button></div>';
+ Object.keys(D).forEach(id=>{const vs=(P.vset||{})[id]||{},m=V.mode(id),d=D[id];const c=document.createElement('div');c.className='acard';c.dataset.id=id;
+  c.innerHTML='<div class="who2"><img alt=""><div><b></b><br><small></small></div></div><label>Voice type<select data-k="type"><option value="cartoon"'+(m==='cartoon'?' selected':'')+'>Cartoon voice (built in, recorded in video)</option><option value="speech"'+(m==='speech'?' selected':'')+'>Device speech (preview only)</option></select></label>'
+   +'<label>Pitch <small data-o="p">'+(vs.p||1)+'</small><input type="range" data-k="p" min="0.6" max="1.6" step="0.05" value="'+(vs.p||1)+'"></label><label>Speed <small data-o="s">'+(vs.s||1)+'</small><input type="range" data-k="s" min="0.7" max="1.5" step="0.05" value="'+(vs.s||1)+'"></label>'
+   +(dv.length?'<label>Device voice<select data-k="v"><option value="">Automatic</option>'+dv.map(v=>'<option value="'+esc2(v.voiceURI)+'"'+(vs.v===v.voiceURI?' selected':'')+'>'+esc2(v.name+' ('+v.lang+')')+'</option>').join('')+'</select></label>':'')
+   +'<div class="row" style="margin-top:6px"><button class="bb" data-a="hear">▶ Hear '+esc2(d.name)+'</button><button class="chip" data-a="reset">Reset</button></div>';
+  c.querySelector('img').src=d.av||d.exps[0];c.querySelector('b').textContent=d.name;c.querySelector('small').textContent=d.role;b.append(c)})}
+VS.open=()=>{document.querySelector('#m-vs').hidden=false;vsRender()};
+document.addEventListener('DOMContentLoaded',()=>{const b=document.querySelector('#vsbody');if(!b)return;
+ document.addEventListener('pointerdown',()=>{try{getCtx().resume()}catch(e){}},{once:true,capture:true});
+ if(hasSpeech())speechSynthesis.onvoiceschanged=()=>{if(!document.querySelector('#m-vs').hidden)vsRender()};
+ b.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(k==='p'||k==='s'){const o=t.parentNode.querySelector('[data-o]');if(o)o.textContent=t.value}});
+ b.addEventListener('change',e=>{const t=e.target,k=t.dataset.k,card=t.closest('[data-id]');if(!k||!card)return;const id=card.dataset.id;P.vset=P.vset||{};const vs=P.vset[id]=P.vset[id]||{};
+  if(k==='type'){P.vtype=P.vtype||{};P.vtype[id]=t.value}else if(k==='p'||k==='s')vs[k]=+t.value;else if(k==='v')vs.v=t.value||undefined;ui();vsRender()});
+ b.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const a=t.dataset.a,card=t.closest('[data-id]');
+  if(a==='hear'&&card){await getCtx().resume();hear(card.dataset.id)}
+  else if(a==='reset'&&card){if(P.vset)delete P.vset[card.dataset.id];if(P.vtype)delete P.vtype[card.dataset.id];ui();vsRender()}
+  else if(a==='stop'){try{speechSynthesis.cancel()}catch(x){}}
+  else if(a==='all'){await getCtx().resume();for(const id of ['max','oliver','mia'].filter(i=>D[i])){vsMsg('Now speaking: '+D[id].name);await hear(id);await new Promise(r=>setTimeout(r,350))}vsMsg('Done.')}})});
 })();
