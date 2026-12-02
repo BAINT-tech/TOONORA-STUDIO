@@ -19,12 +19,12 @@ function score(text,prof,ex){const R=rng(hash(text)),segs=[];let t=.04;const sp=
  function word(w,pm,am){let prevV=false,cons=0,stressed=true;
   for(let i=0;i<w.length;i++){const c=w[i];
    if(isV(c)){if(prevV){segs[segs.length-1].t1+=.03/sp;t+=.03/sp;continue}
-    add((stressed?.125:.088)/sp,{kind:'v',F:VOW[c].map(x=>x*prof.fm),amp:am,pm:pm*(1+(R()-.5)*prof.jit*2)});stressed=false;prevV=true;cons=0;continue}
+    add((stressed?.125:.088)/sp,{kind:'v',F:VOW[c].map(x=>x*prof.fm),amp:am,pm:pm*(1+(R()-.5)*prof.jit*2),vz:c==='a'?(stressed?'wide':'open'):(c==='o'||c==='u')?'o':'open'});stressed=false;prevV=true;cons=0;continue}
    prevV=false;cons++;if(cons>3)continue;
-   if(GL[c])add(.055/sp,{kind:'v',F:GL[c].map(x=>x*prof.fm),amp:.5*am,pm});
-   else if(PLO.includes(c)){add(.02/sp,{kind:'s'});add(.014,{kind:'n',amp:.5*am});if('bdg'.includes(c))add(.03/sp,{kind:'v',F:[200,900,2200].map(x=>x*prof.fm),amp:.25*am,pm})}
-   else if(FRI.includes(c))add(.07/sp,{kind:'n',amp:.33*am,voiced:'zvj'.includes(c),pm});
-   else add(.05/sp,{kind:'v',F:VOW.a.map(x=>x*prof.fm),amp:.5*am,pm})}}
+   if(GL[c])add(.055/sp,{kind:'v',F:GL[c].map(x=>x*prof.fm),amp:.5*am,pm,vz:c==='w'?'o':c==='m'?'closed':'open'});
+   else if(PLO.includes(c)){add(.02/sp,{kind:'s',vz:'bp'.includes(c)?'closed':'open'});add(.014,{kind:'n',amp:.5*am,vz:'bp'.includes(c)?'closed':'open'});if('bdg'.includes(c))add(.03/sp,{kind:'v',F:[200,900,2200].map(x=>x*prof.fm),amp:.25*am,pm})}
+   else if(FRI.includes(c))add(.07/sp,{kind:'n',amp:.33*am,voiced:'zvj'.includes(c),pm,vz:c==='h'?'open':'teeth'});
+   else add(.05/sp,{kind:'v',F:VOW.a.map(x=>x*prof.fm),amp:.5*am,pm,vz:'open'})}}
  const toks=text.match(/[A-Za-z']+|[.,!?…;:]/g)||[],sents=[];let cur=[];
  toks.forEach(k=>{cur.push(k);if(/[.!?…]/.test(k)){sents.push(cur);cur=[]}});if(cur.length)sents.push(cur);
  sents.forEach(se=>{const words=se.filter(k=>/[A-Za-z']/.test(k[0])),end=se[se.length-1],q=end==='?',xc=end==='!';let wi=0;
@@ -50,7 +50,7 @@ function wav(x){const n=x.length,buf=new ArrayBuffer(44+n*2),dv=new DataView(buf
  for(let i=0;i<n;i++)dv.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]))*32767,true);
  const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return 'data:audio/wav;base64,'+btoa(s)}
 V.make=l=>{const pr=V.profile(l.id),nm=(D[l.id].exn||[])[l.exp|0],ex=EXP[nm]||{f:1,s:1,a:1},sc=score(l.text,pr,ex),x=synth(sc.segs,sc.total,pr),ac=getCtx(),b=ac.createBuffer(1,x.length,RATE);
- b.copyToChannel(x,0);l.audio=wav(x);l.syn=1;l.vsig=sig(l);BUF.set(l,b);l.dur=b.duration};
+ b.copyToChannel(x,0);l.audio=wav(x);l.syn=1;l.vis=sc.segs.filter(s=>s.vz&&s.vz!=='closed').map(s=>[+s.t0.toFixed(3),+s.t1.toFixed(3),s.vz]);l.vsig=sig(l);BUF.set(l,b);l.dur=b.duration};
 V.ensure=()=>{if(typeof P==='undefined'||!P)return;let n=0;
  P.scenes.forEach(s=>s.lines.forEach(l=>{const m=V.mode(l.id);
   if(m==='speech'){if(l.syn){l.audio=null;l.syn=0;BUF.delete(l);l.dur=undefined;n++}return}
@@ -75,7 +75,7 @@ function hear(id){const text=SAMPLES[id]||'Hello, this is my voice.';
  const l={id,text,exp:0};V.make(l);return playBuf(BUF.get(l))}
 function vsMsg(t){const e=document.querySelector('#vsmsg');if(e)e.textContent=t}
 function vsRender(){const b=document.querySelector('#vsbody');if(!b)return;const dv=devVoices();
- b.innerHTML='<p class="hint">Hear each character and tune the voice. <b>Cartoon voice</b> is built into the app and is recorded into your video. <b>Device speech</b> is clearer, but only plays while you preview; it cannot be recorded into a video.</p><div class="acard"><b id="vsmsg">'+(hasSpeech()?'Device speech voices found on this phone: '+dv.length:'No device speech voices found here. The cartoon voice still works.')+'</b></div><div class="row"><button class="bb" data-a="all">▶ Hear all three</button><button class="chip" data-a="stop">■ Stop</button></div>';
+ b.innerHTML='<p class="hint">Hear each character and tune the voice. <b>Cartoon voice</b> is built into the app and is recorded into your video. <b>Device speech</b> is clearer, but only plays while you preview; it cannot be recorded into a video.</p><div class="acard"><b id="vsmsg">'+(hasSpeech()?'Device speech voices found on this phone: '+dv.length:'No device speech voices found here. The cartoon voice still works.')+'</b></div><div class="row"><button class="bb" data-a="all">▶ Hear all three</button><button class="chip" data-a="stop">■ Stop</button><button class="chip" data-a="rec">🎙 Record voices</button></div>';
  Object.keys(D).forEach(id=>{const vs=(P.vset||{})[id]||{},m=V.mode(id),d=D[id];const c=document.createElement('div');c.className='acard';c.dataset.id=id;
   c.innerHTML='<div class="who2"><img alt=""><div><b></b><br><small></small></div></div><label>Voice type<select data-k="type"><option value="cartoon"'+(m==='cartoon'?' selected':'')+'>Cartoon voice (built in, recorded in video)</option><option value="speech"'+(m==='speech'?' selected':'')+'>Device speech (preview only)</option></select></label>'
    +'<label>Pitch <small data-o="p">'+(vs.p||1)+'</small><input type="range" data-k="p" min="0.6" max="1.6" step="0.05" value="'+(vs.p||1)+'"></label><label>Speed <small data-o="s">'+(vs.s||1)+'</small><input type="range" data-k="s" min="0.7" max="1.5" step="0.05" value="'+(vs.s||1)+'"></label>'
@@ -94,4 +94,44 @@ document.addEventListener('DOMContentLoaded',()=>{const b=document.querySelector
   else if(a==='reset'&&card){if(P.vset)delete P.vset[card.dataset.id];if(P.vtype)delete P.vtype[card.dataset.id];ui();vsRender()}
   else if(a==='stop'){try{speechSynthesis.cancel()}catch(x){}}
   else if(a==='all'){await getCtx().resume();for(const id of ['max','oliver','mia'].filter(i=>D[i])){vsMsg('Now speaking: '+D[id].name);await hear(id);await new Promise(r=>setTimeout(r,350))}vsMsg('Done.')}})});
+
+/* ---------- Record voices: go line by line and record or import your own voices ---------- */
+window.REC={};const R0={i:0,mr:null,timer:null,t0:0};
+const qq=x=>document.querySelector(x),recItems=()=>{const o=[];P.scenes.forEach((s,si)=>s.lines.forEach((l,li)=>o.push({l,si,li})));return o},isRec=l=>!!(l.audio&&!l.syn);
+function recMsg(t){const e=qq('#recmsg');if(e)e.textContent=t}
+function recRender(){const b=qq('#recbody'),L=recItems();if(!b)return;
+ if(!L.length){b.innerHTML='<p>There are no dialogue lines yet. Build an episode or add lines first.</p>';return}
+ R0.i=Math.max(0,Math.min(R0.i,L.length-1));const it=L[R0.i],l=it.l,d=D[l.id],n=L.filter(x=>isRec(x.l)).length;
+ b.innerHTML='<div class="acard"><small>Line '+(R0.i+1)+' of '+L.length+' · Scene '+(it.si+1)+' · '+n+' recorded by you</small><div class="who2" style="margin-top:6px"><img alt=""><div><b></b><br><small></small></div></div><div class="bigline"></div><b id="recmsg" class="hint"></b>'
+  +'<div class="row"><button class="bb recbtn'+(R0.mr?' on':'')+'" data-a="rec">'+(R0.mr?'■ Stop <span id="rect">0.0 s</span>':'● Record')+'</button><button class="chip" data-a="play">▶ Play</button><button class="chip" data-a="syn">Use cartoon voice</button></div>'
+  +'<div class="row" style="margin-top:8px"><button class="chip" data-a="prev">◀ Previous</button><button class="bb" data-a="next">Next ▶</button></div></div>'
+  +'<div class="row" style="margin:6px 0"><button class="chip" data-a="imp">📂 Import voice files…</button></div><small class="hint">Import: pick several audio files named in order (01, 02, 03…). They are matched to the lines from the current one onward.</small><h4>All lines</h4><div id="lls"></div>';
+ b.querySelector('img').src=d.av||d.exps[0];b.querySelector('.who2 b').textContent=d.name;b.querySelector('.who2 b').style.color=d.color;b.querySelector('.who2 small').textContent=isRec(l)?'Your recording is saved ✓ ('+(l.dur?l.dur.toFixed(1)+' s':'')+')':(l.audio?'Cartoon voice for now':'No voice yet');b.querySelector('.bigline').textContent=l.text;
+ const box=b.querySelector('#lls');L.forEach((x,i)=>{const r=document.createElement('div');r.className='ll'+(i===R0.i?' cur':'');r.dataset.i=i;r.textContent=(isRec(x.l)?'✅ ':x.l.audio?'🗣 ':'⬜ ')+D[x.l.id].name+': '+x.l.text.slice(0,48);box.append(r)})}
+async function recToggle(){
+ if(R0.mr){R0.mr.stop();return}
+ const it=recItems()[R0.i];if(!it)return;const l=it.l;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){recMsg('This app cannot use the microphone. Open the studio link in Chrome, or record in your phone’s voice recorder and use Import voice files.');return}
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),ch=[],mr=new MediaRecorder(st);R0.mr=mr;R0.t0=Date.now();
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
+  mr.onstop=async()=>{clearInterval(R0.timer);st.getTracks().forEach(t=>t.stop());R0.mr=null;recMsg('Saving…');
+   try{const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});if(blob.size<800)throw new Error('empty');l.audio=await rd(blob);l.syn=0;l.vis=undefined;BUF.delete(l);await decodeLine(l);ui();recRender();recMsg('Saved ✓ ('+l.dur.toFixed(1)+' s). Tap Next for the following line.')}
+   catch(e){l.audio=null;l.dur=undefined;ui();recRender();recMsg('That recording was empty or could not be read. Check the microphone permission and try again.')}};
+  mr.start(250);R0.timer=setInterval(()=>{const e=qq('#rect');if(e)e.textContent=((Date.now()-R0.t0)/1000).toFixed(1)+' s'},200);recRender();recMsg('Recording… speak now, then tap Stop.')}
+ catch(e){R0.mr=null;recMsg('The microphone is blocked or unavailable ('+((e&&e.name)||'error')+'). Allow the microphone for this page, or use Import voice files.')}}
+REC.open=()=>{R0.i=0;qq('#m-rec').hidden=false;recRender()};
+document.addEventListener('DOMContentLoaded',()=>{const b=qq('#recbody');if(!b)return;
+ qq('#brec').onclick=()=>{qq('#m-export').hidden=true;REC.open()};
+ b.addEventListener('click',async e=>{const row=e.target.closest('.ll');if(row&&!R0.mr){R0.i=+row.dataset.i;recRender();return}
+  const t=e.target.closest('button');if(!t)return;const a=t.dataset.a,L=recItems(),it=L[R0.i];if(!it)return;const l=it.l;
+  if(a==='rec')recToggle();
+  else if(a==='play'){try{await getCtx().resume();if(l.audio){const bf=await decodeLine(l),s=getCtx().createBufferSource();s.buffer=bf;s.connect(getCtx().destination);s.start()}else tts(l)}catch(x){recMsg('Could not play this line.')}}
+  else if(a==='syn'){l.audio=null;l.syn=0;BUF.delete(l);Voice.make(l);ui();recRender();recMsg('Cartoon voice restored for this line.')}
+  else if(a==='prev'&&!R0.mr){R0.i=Math.max(0,R0.i-1);recRender()}
+  else if(a==='next'&&!R0.mr){R0.i=Math.min(L.length-1,R0.i+1);recRender()}
+  else if(a==='imp')qq('#frecb').click()});
+ qq('#frecb').onchange=async e=>{const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));e.target.value='';const L=recItems();let ok=0,bad=0;
+  for(let k=0;k<files.length&&R0.i+k<L.length;k++){const l=L[R0.i+k].l;try{l.audio=await rd(files[k]);l.syn=0;l.vis=undefined;BUF.delete(l);await decodeLine(l);ok++}catch(x){l.audio=null;l.dur=undefined;bad++}}
+  ui();R0.i=Math.min(L.length-1,R0.i+ok);recRender();recMsg('Imported '+ok+' voice file'+(ok===1?'':'s')+(bad?' ('+bad+' could not be read)':'')+'.')};
+ const vb=qq('#vsbody');if(vb)vb.addEventListener('click',e=>{const t=e.target.closest('button');if(t&&t.dataset.a==='rec'){qq('#m-vs').hidden=true;REC.open()}})});
 })();
