@@ -1,8 +1,7 @@
 /* Toonora My Videos — keeps every rendered episode in this browser (IndexedDB) so you can play and download it any time. */
 (function(){
 const V=window.Vid={mem:[]},q=s=>document.querySelector(s);let db=null,urls=[];
-const open=()=>new Promise(res=>{try{const r=indexedDB.open('toonora',1);r.onupgradeneeded=()=>r.result.createObjectStore('videos',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
-const store=async m=>{db=db||await open();return db?db.transaction('videos',m).objectStore('videos'):null};
+const store=async m=>{db=db||(window.TDB?await TDB.get():null);return db?db.transaction('videos',m).objectStore('videos'):null};
 V.add=async(blob,name,ext,sec)=>{const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:String(name||'Episode'),ext,size:blob.size,created:Date.now(),dur:sec,blob};V.mem.unshift(rec);
  try{const s=await store('readwrite');if(s)s.put(rec)}catch(e){}if(q('#m-vid')&&!q('#m-vid').hidden)render();return rec.id};
 V.list=async()=>{try{const s=await store('readonly');if(s)return await new Promise(res=>{const r=s.getAll();r.onsuccess=()=>res(r.result.sort((a,b)=>b.created-a.created));r.onerror=()=>res(V.mem)})}catch(e){}return V.mem};
