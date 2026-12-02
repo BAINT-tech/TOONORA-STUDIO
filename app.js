@@ -1,14 +1,14 @@
 const D=window.CHARS;const $=s=>document.querySelector(s);const cv=$('#cv');
-const BGN=['Park','Street','Sunset','Wonderdale'];
+const BGN=['Park','Street','Sunset','Wonderdale','Suburb','High School','Shopping Street','City Plaza'],BGK=['','','','wonderdale','suburb','school','shops','plaza'];
 let P,cur=0,sel=-1,selI=-1,z=100,grid=false,hist=[],hi=-1,hkey='',TL={ev:[],total:0,span:30},curExp=0,run=null,busy=false,drag=null,dl=null,AC=null,rec=null,recIdx=-1,lineTarget=null,outBlob=null,outExt='webm',outUrl=null;
 const BUF=new WeakMap(),IM={},MUS={buf:null};
 const blank=()=>({bg:0,bgImg:null,chars:[],lines:[],items:[],fx:'none',flt:'none',tr:'fade',cam:'none',sfx:[]});
 const base=()=>({title:'Episode 1: The Impossible Delivery',aspect:'16:9',music:null,voices:{},rv:2,scenes:[blank()]});
-try{const j=JSON.parse(localStorage.getItem('toonora2')||'null');if(j&&Array.isArray(j.scenes)&&j.scenes.length&&j.scenes.every(s=>Array.isArray(s.chars)&&Array.isArray(s.lines)))P=Object.assign(base(),j)}catch(e){}
+try{const j=JSON.parse(localStorage.getItem('toonora2')||'null');if(j&&Array.isArray(j.scenes)&&j.scenes.length&&j.scenes.every(s=>Array.isArray(s.chars)&&Array.isArray(s.lines))){if(window.Rig)Rig.migrate(j);P=Object.assign(base(),j)}}catch(e){}
 P=P||base();if(window.Rig)Rig.migrate(P);P.scenes.forEach(s=>{s.chars=s.chars.filter(c=>D[c.id]);s.lines=s.lines.filter(l=>D[l.id])});
 const sc=()=>P.scenes[cur],portrait=()=>P.aspect==='9:16';
 const msg=t=>{$('#st').textContent=t};
-function persist(){try{localStorage.setItem('toonora2',JSON.stringify(P,(k,v)=>(k==='audio'||k==='bgImg'||k==='music'||k==='dur'||k==='custom')?undefined:v))}catch(e){}}
+function persist(){if(window.Store)Store.save(P);try{localStorage.setItem('toonora2',JSON.stringify(P,(k,v)=>(k==='audio'||k==='bgImg'||k==='music'||k==='dur'||k==='custom')?undefined:v))}catch(e){}}
 (async()=>{try{if(window.claude&&claude.use)dl=await claude.use('downloads')}catch(e){}})();
 /* ---------- images ---------- */
 const ok=i=>i&&i.complete&&i.naturalWidth>0;
@@ -16,11 +16,11 @@ function img(src){let i=IM[src];if(!i){i=IM[src]=new Image();i.onload=()=>{if(!r
 const loaded=i=>ok(i)?Promise.resolve():new Promise(r=>{i.addEventListener('load',r);i.addEventListener('error',r)});
 /* ---------- rendering ---------- */
 function geo(c,W,H){const d=D[c.id],b=portrait()?W*.8:H,k=(portrait()?.78:(window.Rig&&d.rig&&P.style==='rig'?.62:.66))*c.s*b;
- if(window.Rig&&d.rig&&P.style==='rig')return{x:c.x/100*W,y:c.y/100*H,h:k*1.02,w:k*.46,i:null};
- const pi=d.pm?d.pm[c.pose]:c.pose,h=k*((d.pr||[])[pi]||1),i=img(d.poses[pi==null?0:pi]);return{x:c.x/100*W,y:c.y/100*H,h,w:ok(i)?h*i.naturalWidth/i.naturalHeight:h*.4,i}}
+ if(window.Rig&&d.rig&&P.style==='rig')return{x:c.x/100*W,y:Math.min(c.y,100)/100*H,h:k*1.02,w:k*.46,i:null};
+ const pi=d.pm?d.pm[c.pose]:c.pose,h=k*((d.pr||[])[pi]||1),i=img(d.poses[pi==null?0:pi]);return{x:c.x/100*W,y:Math.min(c.y,100)/100*H,h,w:ok(i)?h*i.naturalWidth/i.naturalHeight:h*.4,i}}
 function bgDraw(g,W,H,s){
  if(s.bgImg){const i=img(s.bgImg);if(ok(i)){const r=Math.max(W/i.naturalWidth,H/i.naturalHeight),w=i.naturalWidth*r,h=i.naturalHeight*r;g.drawImage(i,(W-w)/2,(H-h)/2,w,h);return}}
- if(s.bg===3&&window.ASSETS){const i=img(ASSETS.wonderdale);if(ok(i)){const r=Math.max(W/i.naturalWidth,H/i.naturalHeight),w=i.naturalWidth*r,h=i.naturalHeight*r;g.drawImage(i,(W-w)/2,(H-h)/2,w,h);return}}
+ if(s.bg>=3&&window.ASSETS&&ASSETS[BGK[s.bg]]){const i=img(ASSETS[BGK[s.bg]]);if(ok(i)){const r=Math.max(W/i.naturalWidth,H/i.naturalHeight),w=i.naturalWidth*r,h=i.naturalHeight*r;g.drawImage(i,(W-w)/2,(H-h)/2,w,h);return}}
  const k=s.bg>2?1:s.bg,hz=H*(portrait()?.7:.64),sky=[['#6fb8ff','#dff1ff'],['#8ccfff','#ffeed8'],['#ff8f66','#ffd89a']][k],gr=['#7fcf68','#8a95a6','#4b5b8b'][k];
  const gd=g.createLinearGradient(0,0,0,hz);gd.addColorStop(0,sky[0]);gd.addColorStop(1,sky[1]);g.fillStyle=gd;g.fillRect(0,0,W,hz);
  g.globalAlpha=.55;g.fillStyle=k==2?'#5a4a7a':'#9fb4d6';
@@ -58,12 +58,13 @@ function drawChars(g,W,H,s,o,ln){
   let cc=c;if(sp)cc=Object.assign({},c,{pose:ln.pose!=null?ln.pose:c.pose});
   const m=window.Pro?Pro.motion(play?c:Object.assign({},c,{mo:null}),play?o:{st:o.ti||0,sd:5},W,H):null;
   let env=0;if(sp&&play){env=BUF.has(ln)?Pro.talk(ln,o.lt):(P.talk===false?0:Math.max(0,.45+.4*Math.sin((o.lt||0)*13)*Math.sin((o.lt||0)*4.7)))}
-  const name=d.pn[cc.pose]||'Standing';
+  const name=d.pn[cc.pose]||'Standing';let mouthCode=null;
   if(!rg&&d.pm){ /* original art: swap between your real pose frames to make walking and talking */
    const U=n=>d.pn.indexOf(n),same=(x,y)=>d.pm[x]===d.pm[y],fl=(p1,p2,hz)=>{const x=U(p1);let y=U(p2);if(same(x,y))y=U('Standing');return Math.floor(T*hz)%2?y:x};
    let pz=cc.pose;
    if((m&&m.run)||name==='Running')pz=fl('Running','Walking',5);
    else if((m&&m.walk)||name==='Walking')pz=fl('Walking','Standing',3.4);
+   else if(d.mouth&&(name==='Standing'||(sp&&name==='Talking'))){pz=U('Standing');mouthCode=mouthFrame(sp?ln:null,o.lt||0,env,expName(s,c,ln))}
    else if(sp&&env>.28){if(Math.floor((o.lt||0)*6)%2===0)pz=U('Talking');else if(name==='Talking')pz=U('Standing')}
    cc=Object.assign({},cc,{pose:pz})}
   const q=geo(cc,W,H),tk=!rg&&sp&&play?1+env*.03:1;
@@ -72,9 +73,10 @@ function drawChars(g,W,H,s,o,ln){
   g.save();g.translate(q.x,q.y);if(m&&m.rot)g.rotate(m.rot);g.scale((c.flip?-1:1)*(m?m.sx:1)*(1-(tk-1)*.4),(m?m.sy:1)*tk);
   if(rg){let act=name;if(m&&m.run)act='Running';else if(m&&m.walk)act='Walking';
    g.scale(q.h,q.h);Rig.draw(g,c.id,{t:T,act,exp:expName(s,c,ln),env,speaking:sp})}
-  else if(ok(q.i))g.drawImage(q.i,-q.w/2,-q.h,q.w,q.h);
+  else if(ok(q.i)){g.drawImage(q.i,-q.w/2,-q.h,q.w,q.h);if(mouthCode){const mi=img(d.mouth.frames[mouthCode]||d.mouth.frames.closed);if(ok(mi)){const t=d.mouth.tf,kx=q.w/q.i.naturalWidth,ky=q.h/q.i.naturalHeight,sc2=t.s/t.r;g.drawImage(mi,-q.w/2+t.dx*kx,-q.h+t.dy*ky,mi.naturalWidth*sc2*kx,mi.naturalHeight*sc2*ky)}}}
   g.restore();
   if(o.sel===i){g.setLineDash([10,8]);g.strokeStyle='#ffd21f';g.lineWidth=3;g.strokeRect(q.x-q.w/2-6,q.y-q.h-6,q.w+12,q.h+12);g.setLineDash([])}})}
+function mouthFrame(ln,lt,env,ex){let c='closed';if(ln){if(ln.syn&&ln.vis){const t=lt-.05;for(const v of ln.vis){if(t>=v[0]&&t<v[1]){c=v[2];break}}}else c=env<.12?'closed':env<.4?'open':'wide';if(ex==='Angry'&&c==='closed'&&env>.04)c='teeth'}return c}
 function portraitSrc(d,l,o){let p=d.exps[l.exp]||d.exps[0];
  if(o&&o.st!=null&&window.Pro&&d.exn&&d.exn.length>2){const nm=d.exn[l.exp|0]||'',closed=nm==='Serious'||nm==='Confused',en=BUF.has(l)?Pro.talk(l,o.lt):.5*(1+Math.sin((o.lt||0)*13)),fl=en>.28&&Math.floor((o.lt||0)*7)%2===0,ix=n=>{const k=d.exn.indexOf(n);return k>=0?d.exps[k]:p};
   p=closed?(fl?ix('Happy'):p):(fl?p:ix('Serious'))}
@@ -107,7 +109,11 @@ function d2ab(u){const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(le
 async function decodeLine(l){if(!l.audio)return null;if(BUF.has(l))return BUF.get(l);const b=await getCtx().decodeAudioData(d2ab(l.audio));BUF.set(l,b);l.dur=b.duration;return b}
 async function loadMusic(){MUS.buf=null;if(P.music){try{MUS.buf=await getCtx().decodeAudioData(d2ab(P.music))}catch(e){MUS.buf=null;P.music=null;msg('Could not read that music file.')}}$('#bmus').textContent=P.music?'🎵 Music ✓ (remove)':'🎵 Music'}
 const VP=[{n:'Calm & Confident',p:0,r:1},{n:'Energetic',p:.25,r:1.12},{n:'Deep & Slow',p:-.25,r:.9}];
-function tts(l){try{speechSynthesis.cancel();const v=VP[((P.voices||{})[l.id]|0)]||VP[0],u=new SpeechSynthesisUtterance(l.text);u.pitch=Math.min(2,Math.max(0,D[l.id].pitch+v.p));u.rate=v.r;speechSynthesis.speak(u)}catch(e){}}
+function pickVoice(id){const vs=(P.vset||{})[id]||{},all=(window.speechSynthesis&&speechSynthesis.getVoices())||[];if(vs.v){const f=all.find(x=>x.voiceURI===vs.v);if(f)return f}
+ const en=all.filter(x=>/^en/i.test(x.lang));if(!en.length)return null;const fem=en.filter(x=>/female|zira|samantha|susan|hazel|karen|moira|fiona|victoria|tessa|serena/i.test(x.name)),mal=en.filter(x=>!fem.includes(x));
+ if(id==='mia'&&fem.length)return fem[0];const pool=mal.length?mal:en;return pool[(id==='oliver'&&pool.length>1)?1:0]}
+function ttsU(l){const vs=(P.vset||{})[l.id]||{},v=VP[((P.voices||{})[l.id]|0)]||VP[0],u=new SpeechSynthesisUtterance(l.text);u.pitch=Math.min(2,Math.max(0,D[l.id].pitch*(vs.p||1)+v.p));u.rate=Math.min(2,Math.max(.5,v.r*(vs.s||1)));const vo=pickVoice(l.id);if(vo){u.voice=vo;u.lang=vo.lang}return u}
+function tts(l){try{speechSynthesis.cancel();speechSynthesis.speak(ttsU(l))}catch(e){}}
 async function playLine(i){const l=sc().lines[i];if(!l)return;if(l.audio){try{await getCtx().resume();const b=await decodeLine(l),s=getCtx().createBufferSource();s.buffer=b;s.connect(getCtx().destination);s.start()}catch(e){msg('Could not play that voice file.')}}else tts(l)}
 async function micToggle(i){
  if(rec){rec.stop();return}
@@ -125,9 +131,10 @@ async function play(record,only){
  if(!P.scenes.some(s=>s.lines.length)){msg('Add at least one line of dialogue first.');return}
  if(record&&(!window.MediaRecorder||!cv.captureStream)){msg('Video export is not supported in this browser. Try Chrome, Edge or Safari 16+.');return}
  busy=true;
- try{const ac=getCtx();try{await ac.resume()}catch(e){}msg('Preparing…');
+ if(record&&window.Voice){const sp=[...new Set(P.scenes.flatMap(s=>s.lines).filter(l=>Voice.mode(l.id)==='speech').map(l=>l.id))];if(sp.length){P.vtype=P.vtype||{};sp.forEach(id=>{P.vtype[id]='cartoon'});Voice.ensure();msg('Switched '+sp.map(id=>D[id].name).join(', ')+' to the built-in voice, because device speech cannot be recorded into a video.')}}
+ try{const ac=getCtx();try{await ac.resume()}catch(e){}if(!record)msg('Preparing…');try{if(record&&navigator.wakeLock)window.__wl=await navigator.wakeLock.request('screen')}catch(e){}
   for(const s of P.scenes){for(const l of s.lines)await decodeLine(l);if(s.bgImg)await loaded(img(s.bgImg))}
-  const srcs=window.ASSETS?[ASSETS.logo,ASSETS.wonderdale,ASSETS.cover]:[];P.scenes.forEach(s=>s.chars.forEach(c=>{srcs.push(...D[c.id].poses);}));P.scenes.forEach(s=>s.lines.forEach(l=>srcs.push(...D[l.id].exps)));
+  const srcs=window.ASSETS?Object.values(ASSETS):[];P.scenes.forEach(s=>s.chars.forEach(c=>{const mo=D[c.id].mouth;if(mo)srcs.push(...Object.values(mo.frames))}));P.scenes.forEach(s=>s.chars.forEach(c=>{srcs.push(...D[c.id].poses);}));P.scenes.forEach(s=>s.lines.forEach(l=>srcs.push(...D[l.id].exps)));
   await Promise.all([...new Set(srcs)].map(x=>loaded(img(x))));
   const {ev,total,lead}=plan(only),master=ac.createGain();master.connect(ac.destination);
   let dest=null,mr=null,chunks=[],mime='';
@@ -151,7 +158,7 @@ async function play(record,only){
   run.raf=requestAnimationFrame(tick)}
  catch(e){run=null;setBtns();msg('Something went wrong while preparing playback. '+(e&&e.message?e.message:''));redraw()}
  busy=false}
-function finish(cancel){const r=run;if(!r)return;run=null;cancelAnimationFrame(r.raf);r.timers.forEach(clearTimeout);try{speechSynthesis.cancel()}catch(e){}
+function finish(cancel){const r=run;if(!r)return;run=null;try{if(window.__wl){window.__wl.release();window.__wl=null}}catch(e){}cancelAnimationFrame(r.raf);r.timers.forEach(clearTimeout);try{speechSynthesis.cancel()}catch(e){}
  r.nodes.forEach(s=>{try{s.stop()}catch(e){}});try{r.master.disconnect()}catch(e){}
  const done=()=>{setBtns();redraw()};
  if(r.mr){r.mr.onstop=()=>{if(!cancel&&r.chunks.length){const type=(r.mime||'video/webm').split(';')[0];showResult(new Blob(r.chunks,{type}),type.includes('mp4')?'mp4':'webm')}else msg(cancel?'Export cancelled.':'Nothing was recorded.');done()};try{r.mr.stop()}catch(e){done()}}
@@ -166,7 +173,7 @@ function parseScript(txt){const out=[],errs=[],key={};let s=null,title=null;Obje
  const ns=b=>{s=blank();s.bg=b;out.push(s)};
  txt.split(/\r?\n/).forEach((raw,n)=>{const t=raw.trim(),ln='Line '+(n+1)+': ';if(!t||t.startsWith('//'))return;let m;
   if(m=t.match(/^title\s*:\s*(.+)$/i)){title=m[1].trim();return}
-  if(m=t.match(/^#\s*scene[^|]*(?:\|\s*(.+))?$/i)){let b=0;if(m[1]){b=BGN.findIndex(x=>x.toLowerCase()===m[1].trim().toLowerCase());if(b<0){errs.push(ln+'unknown background “'+m[1].trim()+'” (use Park, Street, Sunset or Wonderdale)');b=0}}ns(b);return}
+  if(m=t.match(/^#\s*scene[^|]*(?:\|\s*(.+))?$/i)){let b=0;if(m[1]){b=BGN.findIndex(x=>x.toLowerCase()===m[1].trim().toLowerCase());if(b<0){errs.push(ln+'unknown background “'+m[1].trim()+'” (use one of the background names in the list)');b=0}}ns(b);return}
   if(m=t.match(/^([A-Za-z]+)\s*(?:\(([^)]*)\))?\s*:\s*(.+)$/)){const id=key[m[1].toLowerCase()];if(!id){errs.push(ln+'unknown character “'+m[1]+'”');return}
    if(!s)ns(0);const d=D[id];let e=0,p;
    (m[2]||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).forEach(w=>{const ei=d.exn.findIndex(x=>x.toLowerCase()===w),pi=d.pn.findIndex(x=>x.toLowerCase()===w);if(ei>=0)e=ei;else if(pi>=0)p=pi;else errs.push(ln+'“'+w+'” is not an expression or pose for '+d.name)});
@@ -183,7 +190,7 @@ function lineRow(l,i){const w=document.createElement('div');w.className='lr';con
  const sm=document.createElement('small');sm.textContent=l.audio?(l.syn?'🗣 Cartoon voice':'🔊 Voice added')+(l.dur?' ('+l.dur.toFixed(1)+' s)':''):'No voice yet — captions only in the video';
  w.append(h,bar,sm);return w}
 const ICON={Standing:'🧍',Walking:'🚶',Talking:'💬',Thinking:'🤔',Pointing:'👉',Waving:'👋',Running:'🏃',Excited:'🙌'};
-const key=()=>JSON.stringify(P,(k,v)=>(k==='audio'||k==='syn'||k==='dur'||k==='vsig')?undefined:(k==='bgImg'||k==='music'||k==='custom')?(v?1:0):v);
+const key=()=>JSON.stringify(P,(k,v)=>(k==='audio'||k==='syn'||k==='dur'||k==='vsig'||k==='vis')?undefined:(k==='bgImg'||k==='music'||k==='custom')?(v?1:0):v);
 const cl=v=>Array.isArray(v)?v.map(cl):(v&&typeof v==='object')?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,cl(x)])):v;
 const fm=n=>{n=Math.max(0,Math.round(n));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
 function setHead(t){const f=Math.min(1,Math.max(0,t/TL.span));$('#head').style.left='calc(var(--lw) + (100% - var(--lw) - 13px)*'+f+')';$('#tt').textContent=fm(t)+' / '+fm(TL.total)}
@@ -217,7 +224,7 @@ function ui(){
  redraw();persist();if(window.Voice)Voice.sync();if(window.Rig&&Rig.sync)Rig.sync()}
 function buildLib(){$('#lib').innerHTML=Object.keys(D).map(k=>'<button data-k="'+k+'"><img src="'+(D[k].av||D[k].exps[0])+'" alt=""><span><b>'+D[k].name+'</b><br><small>'+D[k].role+'</small></span></button>').join('');}
 buildLib();
-$('#bgs').innerHTML=BGN.map((n,i)=>{const k=document.createElement('canvas');k.width=160;k.height=100;bgDraw(k.getContext('2d'),160,100,{bg:i});return '<button data-b="'+i+'" title="'+n+'"><img src="'+(i===3&&window.ASSETS?ASSETS.wonderdale:k.toDataURL('image/jpeg',.8))+'" alt="'+n+'"></button>'}).join('');
+$('#bgs').innerHTML=BGN.map((n,i)=>{const k=document.createElement('canvas');k.width=160;k.height=100;bgDraw(k.getContext('2d'),160,100,{bg:i});return '<button data-b="'+i+'" title="'+n+'"><img src="'+(i>=3&&window.ASSETS&&ASSETS[BGK[i]]?ASSETS[BGK[i]]:k.toDataURL('image/jpeg',.8))+'" alt="'+n+'"></button>'}).join('');
 $('#lib').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k,ex=sc().chars.findIndex(c=>c.id===k);
  if(ex>=0)sel=ex;else{sc().chars.push({id:k,pose:0,x:[50,25,75,12,88][sc().chars.length%5],y:portrait()?80:94,s:1,flip:false});sel=sc().chars.length-1}ui()};
 $('#bgs').onclick=e=>{const b=e.target.closest('button');if(b){sc().bg=+b.dataset.b;sc().bgImg=null;ui()}};
@@ -237,7 +244,7 @@ $('#rm').onclick=()=>{if(selI>=0&&sc().items&&sc().items[selI]){sc().items.splic
 $('#brep').onclick=()=>{if(sc().chars[sel])$('#frep').click();else msg('Select a character first.')};
 $('#frep').onchange=async e=>{const f=e.target.files[0];e.target.value='';const c=sc().chars[sel];if(!f||!c)return;try{D[c.id].poses[c.pose]=await rd(f);msg('Pose image replaced for this session. Use Save project to keep it.');ui()}catch(x){msg('Could not read that image.')}};
 $('#bbgu').onclick=()=>$('#fbg').click();
-$('#fbg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{sc().bgImg=await rd(f);ui()}catch(x){msg('Could not read that image.')}};
+$('#fbg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{sc().bgImg=window.Store?await Store.shrink(f):await rd(f);if(window.Store)Store.bgAdd(f.name||'Background',sc().bgImg);msg('Background imported and saved to My backgrounds.');ui()}catch(x){msg('Could not read that image.')}};
 $('#title').oninput=e=>{P.title=e.target.value;persist()};
 $('#asp').onchange=e=>{P.aspect=e.target.value;applyAspect();persist()};
 $('#bmus').onclick=async()=>{if(P.music){P.music=null;await loadMusic();msg('Music removed.')}else $('#fmus').click()};
@@ -250,11 +257,14 @@ $('#bsave').onclick=()=>saveFile(slug()+'.json',JSON.stringify(P));
 $('#bload').onclick=()=>$('#fproj').click();
 $('#fproj').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const j=JSON.parse(await f.text());if(!j||!Array.isArray(j.scenes)||!j.scenes.length)throw 0;if(window.Toonora&&Toonora.regCustom)Toonora.regCustom(j.custom);if(window.Rig)Rig.migrate(j);
-  j.scenes.forEach(s=>{s.chars=(Array.isArray(s.chars)?s.chars:[]).filter(c=>D[c.id]);s.lines=(Array.isArray(s.lines)?s.lines:[]).filter(l=>D[l.id]&&typeof l.text==='string');s.bg=Math.min(3,Math.max(0,s.bg|0));s.items=Array.isArray(s.items)?s.items:[];s.chars.forEach(c=>{c.pose=Math.min(Math.max(c.pose|0,0),(D[c.id].pn||D[c.id].poses).length-1);c.x=+c.x||50;c.y=+c.y||94;c.s=+c.s||1})});
+  j.scenes.forEach(s=>{s.chars=(Array.isArray(s.chars)?s.chars:[]).filter(c=>D[c.id]);s.lines=(Array.isArray(s.lines)?s.lines:[]).filter(l=>D[l.id]&&typeof l.text==='string');s.bg=Math.min(BGN.length-1,Math.max(0,s.bg|0));s.items=Array.isArray(s.items)?s.items:[];s.chars.forEach(c=>{c.pose=Math.min(Math.max(c.pose|0,0),(D[c.id].pn||D[c.id].poses).length-1);c.x=+c.x||50;c.y=+c.y||94;c.s=+c.s||1})});
   P=Object.assign(base(),j);if(P.aspect!=='9:16')P.aspect='16:9';cur=0;sel=-1;await loadMusic();applyAspect();ui();msg('Project loaded.')}
  catch(x){msg('That file is not a Toonora project.')}};
 $('#play').onclick=()=>play(false);$('#bexp').onclick=()=>play(true);
 $('#rsave').onclick=()=>{if(outBlob)saveFile(slug()+'.'+outExt,outBlob)};
+$('#rshare').onclick=async()=>{if(!outBlob)return;const f=new File([outBlob],slug()+'.'+outExt,{type:outBlob.type||'video/mp4'});
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:P.title||'Toonora episode'});return}}catch(e){if(e&&e.name==='AbortError')return}
+ msg('Sharing is not available in this app. Press Download video, or press and hold the video and choose Download.')};
 /* ---------- stage dragging ---------- */
 function pt(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*cv.width,(e.clientY-r.top)/r.height*cv.height]}
 const cap=e=>{try{cv.setPointerCapture(e.pointerId)}catch(z){}};
@@ -263,7 +273,7 @@ cv.onpointerdown=e=>{if(run)return;const[x,y]=pt(e),W=cv.width,H=cv.height,g=cv.
  const cs=sc().chars;for(let i=cs.length-1;i>=0;i--){const q=geo(cs[i],W,H);if(x>=q.x-q.w/2&&x<=q.x+q.w/2&&y>=q.y-q.h&&y<=q.y+q.h*.05){sel=i;selI=-1;drag={k:'c',i,dx:x-q.x,dy:y-q.y};cap(e);ui();return}}
  sel=-1;selI=-1;ui()};
 cv.onpointermove=e=>{if(!drag||run)return;const[x,y]=pt(e),o=drag.k==='i'?(sc().items||[])[drag.i]:sc().chars[drag.i];if(!o)return;
- o.x=Math.min(100,Math.max(0,(x-drag.dx)/cv.width*100));o.y=drag.k==='i'?Math.min(100,Math.max(0,(y-drag.dy)/cv.height*100)):Math.min(105,Math.max(30,(y-drag.dy)/cv.height*100));redraw()};
+ o.x=Math.min(100,Math.max(0,(x-drag.dx)/cv.width*100));o.y=drag.k==='i'?Math.min(100,Math.max(0,(y-drag.dy)/cv.height*100)):Math.min(100,Math.max(30,(y-drag.dy)/cv.height*100));redraw()};
 cv.onpointerup=cv.onpointercancel=()=>{if(drag){drag=null;ui()}};
 /* ---------- studio chrome ---------- */
 const openM=id=>{$('#'+id).hidden=false};
@@ -272,10 +282,10 @@ function setTab(t){['c','a','v'].forEach(k=>{$('#tab-'+k).hidden=k!==t});documen
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 document.querySelectorAll('.rail button[data-nav]').forEach(b=>b.onclick=()=>{const n=b.dataset.nav;
  document.querySelectorAll('.rail button').forEach(x=>x.classList.toggle('on',x===b));
- if(n==='home'||n==='chars')setTab('c');else if(n==='anim')setTab('a');else if(n==='voice')setTab('v');
+ if(n==='home'||n==='chars')setTab('c');else if(n==='anim')setTab('a');else if(n==='voice')VS.open();
  else if(n==='scenes')$('#tlw').scrollIntoView({behavior:'smooth',block:'nearest'});else if(n==='export')openM('m-export');else if(n==='videos')Vid.open();else if(n==='pro')Pro.open()});
 $('#bprof').onclick=()=>openM('m-export');$('#mrender').onclick=()=>{$('#m-export').hidden=true;play(true)};
-$('#seeall').onclick=()=>openM('m-bg');$('#bgclr').onclick=()=>{sc().bgImg=null;$('#m-bg').hidden=true;ui()};
+$('#seeall').onclick=()=>{openM('m-bg');if(window.Gal)Gal.render()};$('#bgclr').onclick=()=>{sc().bgImg=null;$('#m-bg').hidden=true;ui()};
 $('#fbg').addEventListener('change',()=>{$('#m-bg').hidden=true});
 function addChar(){const k=Object.keys(D).find(k=>!sc().chars.some(c=>c.id===k));if(!k){msg('All characters are already in this scene.');return}
  sc().chars.push({id:k,pose:0,x:[50,25,75,12,88][sc().chars.length%5],y:portrait()?80:94,s:1,flip:false});sel=sc().chars.length-1;selI=-1;ui()}
@@ -307,5 +317,9 @@ function openTool(k){const m=$('#mtb');m.innerHTML='';const add=it=>{(sc().items
  $('#m-tool').hidden=false;const f=m.querySelector('input');if(f)f.focus()}
 document.querySelectorAll('.qg button').forEach(b=>b.onclick=()=>openTool(b.dataset.tool));
 window.addEventListener('resize',()=>{if(!run)tlWave()});
+function nudge(k){if(run)return false;const o=selI>=0?(sc().items||[])[selI]:sc().chars[sel];if(!o){msg('Select a character on the stage first, then use the arrows.');return false}
+ if(k==='c')o.x=50;else{const st=2;if(k==='l')o.x=Math.max(0,o.x-st);if(k==='r')o.x=Math.min(100,o.x+st);if(k==='u')o.y=Math.max(selI>=0?0:30,o.y-st);if(k==='d')o.y=Math.min(100,o.y+st)}redraw();return true}
+document.querySelectorAll('[data-mv]').forEach(b=>{let iv=null;const go=()=>nudge(b.dataset.mv),stop=()=>{if(iv){clearInterval(iv);iv=null;ui()}};b.onpointerdown=e=>{e.preventDefault();if(go())iv=setInterval(go,110)};b.onpointerup=b.onpointerleave=b.onpointercancel=stop});
 if(window.ASSETS)img(ASSETS.wonderdale).addEventListener('load',()=>{if(!run)ui()});
+if(window.Store)Store.load().then(p=>{try{if(p&&Array.isArray(p.scenes)&&p.scenes.length&&performance.now()<8000){if(window.Toonora&&Toonora.regCustom)Toonora.regCustom(p.custom);if(window.Rig)Rig.migrate(p);p.scenes.forEach(s=>{s.chars=(s.chars||[]).filter(c=>D[c.id]);s.lines=(s.lines||[]).filter(l=>D[l.id]);s.items=Array.isArray(s.items)?s.items:[]});P=Object.assign(base(),p);cur=Math.min(cur,P.scenes.length-1);sel=-1;selI=-1;loadMusic();applyAspect();ui()}}catch(e){}Store.ready=true});
 applyAspect();ui();setBtns();
